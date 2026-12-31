@@ -138,7 +138,7 @@ intCP is a practice platform for coding, data structures and algorithms at intcp
 
 ## Decisions recorded
 
-- Repository: `intcp-lld-hld` — design docs only; product code stays in its own home.
+- Repository: `intCP-lld-hld` — design docs only; product code stays in its own home.
 - Publication: `pages.intcp.online` via Cloudflare Pages — a static site, separate from the running app.
 - The SupportThread/inbox design lives in this document.
 - The auth backend is shown as planned until its learning sequence finishes.
@@ -147,6 +147,6 @@ intCP is a practice platform for coding, data structures and algorithms at intcp
 
 This repo is a static site: `index.html` at the root, no build step.
 
-1. Cloudflare dashboard -> Workers & Pages -> Create -> Pages -> Connect to Git (GitHub) -> select `intcp-lld-hld`.
+1. Cloudflare dashboard -> Workers & Pages -> Create -> Pages -> Connect to Git (GitHub) -> select `intCP-lld-hld`.
 2. Build settings: framework preset None, build command empty, output directory `/` (root).
 3. Custom domain: `pages.intcp.online`. Add the custom domain in the Pages project; if DNS for intcp.online lives outside Cloudflare, Cloudflare gives a `*.pages.dev` target — add that as the CNAME for `pages` at the registrar/DNS host.
