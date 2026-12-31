@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>intCP — HLD &amp; LLD</title>
+<meta name="description" content="Public design notes for intCP: high-level and low-level design, decisions and trade-offs.">
+<style>:root{color-scheme:light dark}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.65;background:#f7f7f5;color:#1c1c1c}@media(prefers-color-scheme:dark){body{background:#141414;color:#ececec}a{color:#8ab4ff}}a{color:#0b57d0}.wrap{max-width:880px;margin:0 auto;padding:32px 20px 80px}header.top{border-bottom:1px solid #8884;padding:14px 0;margin-bottom:8px;font-size:.9rem}h1{font-size:2rem;line-height:1.2}h2{margin-top:2.2em}code{background:#8882;padding:.1em .35em;border-radius:6px;font-size:.92em}.table-wrap{overflow-x:auto;margin:1em 0}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{border:1px solid #8885;padding:8px 10px;text-align:left;vertical-align:top}figure.diagram{margin:1.5em 0;border:1px solid #8885;border-radius:16px;padding:16px;background:transparent}figcaption{font-size:.9rem;opacity:.85;margin-top:10px}</style>
+</head>
+<body>
+<main class="wrap">
+<header class="top"><a href="https://intcp.online">intcp.online</a> &middot; design notes &middot; <a href="https://github.com/Yash200531/intcp-lld-hld">source on GitHub</a></header>
+<h1>intCP — HLD &amp; LLD</h1>
+<p>intCP is a practice platform for coding, data structures and algorithms at intcp.online: problems with multiple views, better approaches, animated logic, collections, and saved work for logged-in learners. This draft turns the decisions already taken for intCP into a clean high-level design (HLD) and low-level design (LLD) that can be published safely. <strong>Published as intCP's public design notes at <code>pages.intcp.online</code>, in this separate design repository. The running product at intcp.online is untouched.</strong></p>
+<p><strong>Publishing rule (whole document):</strong> architecture and trade-offs are public-safe; implementation secrets are not. This document deliberately omits server addresses, credentials, environment details, session/auth internals, compiler-sandbox internals, dependency versions, and internal endpoints.</p>
+<h2>The decisions this design rests on</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Manim animations render client-side in the visitor's browser</td>
+<td>Serving saved video from the small hosted VM would cost bandwidth and storage</td>
+</tr>
+<tr>
+<td>Java runs client-side on a heavy engine that loads only when needed, behind a loading state</td>
+<td>Keeps code execution off the server; security prioritised over instant start</td>
+</tr>
+<tr>
+<td>No WebSockets/webhooks in the main app — updates are polled</td>
+<td>Simpler operations at current scale; realtime is added only if a feature proves it needs it</td>
+</tr>
+<tr>
+<td>One hosted VM serves the app; cost and simplicity first</td>
+<td>Right-sized for a/personal-scale platform; split services only when load signals demand it</td>
+</tr>
+<tr>
+<td>Pilots graduate to default routes with redirects from pilot paths</td>
+<td>One canonical URL per page; old links keep working</td>
+</tr>
+<tr>
+<td>Playground is plain and reachable from the logged-in "Yours" space</td>
+<td>A tracking-heavy flow was rolled back; the secure version is deferred, not forced</td>
+</tr>
+<tr>
+<td>Each subject landing page (OS, CN, DBMS, Python) gets its own components and feel</td>
+<td>Subjects are different worlds; one shared template would flatten them</td>
+</tr>
+<tr>
+<td>Problem filters survive a round-trip to a problem page</td>
+<td>Returning learners keep their place instead of re-filtering</td>
+</tr>
+</tbody>
+</table></div>
+<p><figure class="diagram"><svg viewBox="0 0 640 320" width="100%" role="img" aria-label="intCP system diagram" font-family="system-ui, sans-serif" font-size="13">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#888"/></marker></defs>
+  <rect x="10" y="120" width="130" height="64" rx="12" fill="none" stroke="#888" stroke-width="1.5"/>
+  <text x="75" y="146" text-anchor="middle" fill="var(--foreground,#1c1c1c)">Learner</text>
+  <text x="75" y="166" text-anchor="middle" fill="var(--muted-foreground,#666)">browser</text>
+  <rect x="250" y="110" width="170" height="84" rx="12" fill="none" stroke="#888" stroke-width="1.5"/>
+  <text x="335" y="136" text-anchor="middle" fill="var(--foreground,#1c1c1c)">intCP web app</text>
+  <text x="335" y="156" text-anchor="middle" fill="var(--muted-foreground,#666)">pages · problems · collections</text>
+  <text x="335" y="174" text-anchor="middle" fill="var(--muted-foreground,#666)">polled updates, no sockets</text>
+  <rect x="250" y="220" width="170" height="56" rx="12" fill="none" stroke="#888" stroke-width="1.5"/>
+  <text x="335" y="244" text-anchor="middle" fill="var(--foreground,#1c1c1c)">Content store</text>
+  <text x="335" y="262" text-anchor="middle" fill="var(--muted-foreground,#666)">problems · views · subjects</text>
+  <rect x="470" y="30" width="160" height="56" rx="12" fill="none" stroke="#888" stroke-width="1.5"/>
+  <text x="550" y="54" text-anchor="middle" fill="var(--foreground,#1c1c1c)">Manim, rendered</text>
+  <text x="550" y="72" text-anchor="middle" fill="var(--muted-foreground,#666)">in the browser</text>
+  <rect x="470" y="120" width="160" height="56" rx="12" fill="none" stroke="#888" stroke-width="1.5"/>
+  <text x="550" y="144" text-anchor="middle" fill="var(--foreground,#1c1c1c)">Java engine, lazy-loaded</text>
+  <text x="550" y="162" text-anchor="middle" fill="var(--muted-foreground,#666)">runs client-side</text>
+  <rect x="10" y="30" width="150" height="56" rx="12" fill="none" stroke="#888" stroke-width="1.5"/>
+  <text x="85" y="54" text-anchor="middle" fill="var(--foreground,#1c1c1c)">Yours (logged-in)</text>
+  <text x="85" y="72" text-anchor="middle" fill="var(--muted-foreground,#666)">saved work · playground</text>
+  <path d="M140 152 L248 152" stroke="#888" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M335 194 L335 218" stroke="#888" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M420 130 L468 100" stroke="#888" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M420 156 L468 150" stroke="#888" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M160 58 L248 120" stroke="#888" stroke-width="1.5" marker-end="url(#a)"/>
+</svg><figcaption>System shape at a glance: one web app, content served to the browser, heavy work (animation rendering, code execution) done on the client. <code>pages.intcp.online</code> is a separate static publication — it is not part of the running product.</figcaption></figure></p>
+<h2>HLD</h2>
+<h3>Goals</h3>
+<ul>
+<li>Make practice feel guided: multiple views per problem, better approaches, and animated logic — not just a list of questions.</li>
+<li>Keep hosting cheap and operable by one person: offload heavy rendering/execution to the browser.</li>
+<li>Give each subject (Python, Data Visualisation, OS, CN, DBMS) a home that feels like itself, inside one Collections folder.</li>
+<li>Protect learner work: saved problems and Playground access live behind login, in <strong>Yours</strong>.</li>
+</ul>
+<h3>Non-goals (for now)</h3>
+<ul>
+<li>No realtime collaboration transport in the main app; polling covers current needs.</li>
+<li>No server-side code execution.</li>
+<li>No public Community Models posting — that section stays a preview with posting disabled.</li>
+</ul>
+<h3>Actors</h3>
+<ul>
+<li><strong>Visitor</strong> — browses problems, views animations, runs code client-side.</li>
+<li><strong>Learner (logged-in)</strong> — saved problems in Yours, Playground, support threads with opt-in notifications.</li>
+<li><strong>Maintainer</strong> — publishes problems/subjects, curates announcements (one pinned Welcome + feature banners).</li>
+</ul>
+<h3>Main flows</h3>
+<ol>
+<li><strong>Solve:</strong> problems list (filters persist) → problem page (shared template) → alternate views/approaches → Manim animation rendered in-browser → Java run via lazily loaded client engine → save to Yours.</li>
+<li><strong>Explore a subject:</strong> Collections folder → subject landing page (unique design per subject; OS is an animated desktop-like experience) → its problems.</li>
+<li><strong>Return:</strong> Yours shows saved problems; Playground opens plain from there. Header announcements are navigable by click/hover.</li>
+</ol>
+<h3>Trade-offs accepted</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Gain</th>
+<th>Cost accepted</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Client-side Manim</td>
+<td>No video storage/bandwidth on the VM</td>
+<td>Rendering quality/compat varies by device</td>
+</tr>
+<tr>
+<td>Client-side Java</td>
+<td>No server execution surface; cheap to run</td>
+<td>Heavy first load — mitigated with a loading state</td>
+</tr>
+<tr>
+<td>Polling, no sockets</td>
+<td>Simple, robust at small scale</td>
+<td>Updates are near-real-time, not instant</td>
+</tr>
+<tr>
+<td>Single VM</td>
+<td>Minimal cost/ops</td>
+<td>Scaling ceiling — split only on measured need</td>
+</tr>
+<tr>
+<td>Pilot → default promotion</td>
+<td>Clean canonical routes</td>
+<td>Redirects must be maintained</td>
+</tr>
+</tbody>
+</table></div>
+<h2>LLD</h2>
+<h3>Route &amp; page map (canonical routes; pilot paths redirect to defaults)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/</code></td>
+<td>Home (graduated pilot) with the shared pill header</td>
+</tr>
+<tr>
+<td><code>/problems</code></td>
+<td>Problem list with persistent filters</td>
+</tr>
+<tr>
+<td>problem page</td>
+<td>One template for all problems; multiple views per problem</td>
+</tr>
+<tr>
+<td><code>/manim</code></td>
+<td>Animated-logic gallery</td>
+</tr>
+<tr>
+<td><code>/collections</code></td>
+<td>One folder of collections incl. Problems, Python, CN, OS, DBMS</td>
+</tr>
+<tr>
+<td>subject landing pages</td>
+<td>Unique design per subject — not in the main menu</td>
+</tr>
+<tr>
+<td><code>/yours</code></td>
+<td>Logged-in saved work; entry to Playground</td>
+</tr>
+<tr>
+<td><code>/playground</code></td>
+<td>Plain playground (tracking flow deferred to a secure window)</td>
+</tr>
+<tr>
+<td>login / signup, error &amp; unauthorised pages</td>
+<td>New UI with the pill header; no legacy header/footer</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Components</h3>
+<ul>
+<li><strong>PillHeader</strong> — the one shared header across home, problems, manim, collections, yours, auth and error pages. Old headers/banners removed from the new UI.</li>
+<li><strong>AnnouncementBox</strong> — 1 pinned Welcome message + 2 feature banners (Manim, Playground), navigable by click and hover, plus a custom slot.</li>
+<li><strong>ProblemFilters</strong> — state survives navigation away and back.</li>
+<li><strong>ProblemViews</strong> — the same problem in several representations; one approved problem-page theme applied across all problem pages.</li>
+<li><strong>ManimPlayer</strong> — renders animation client-side; failed renders degrade to text/diagram explanation rather than a broken embed.</li>
+<li><strong>CodeRunner</strong> — loads the heavy Java engine on demand behind a loading animation; if loading fails, show a retryable message and never fall back to server execution.</li>
+<li><strong>SubjectLandings</strong> — OS: animated desktop-like page; CN, DBMS, Python: distinct components/backgrounds/animations each.</li>
+<li><strong>YoursShelf</strong> — saved problems for logged-in users only; guest visits route to login.</li>
+<li><strong>SupportThread</strong> — notifications opt-in per issue (off by default; resolved mail always sent); a resolved thread becomes rating-only and its rating locks once given.</li>
+</ul>
+<h3>Data concepts (conceptual, not a schema)</h3>
+<ul>
+<li><strong>Problem</strong> — statement, multiple views, approaches, animation reference, subject/collection membership.</li>
+<li><strong>Collection / Subject</strong> — folder structure; subjects own landing-page configuration.</li>
+<li><strong>SavedItem (Yours)</strong> — learner ↔ problem link.</li>
+<li><strong>Announcement</strong> — pinned welcome or feature banner.</li>
+<li><strong>SupportThread</strong> — issue thread, notification opt-in flag, resolution + rating state.</li>
+</ul>
+<h3>Security &amp; privacy (public-safe summary)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Mitigation at design level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Malicious learner code</td>
+<td>Execution happens in the visitor's browser client-side; the server does not run learner code</td>
+</tr>
+<tr>
+<td>Account / saved-work abuse</td>
+<td>Yours and Playground sit behind login; guests are routed to sign-in</td>
+</tr>
+<tr>
+<td>Spam / low-quality community content</td>
+<td>Community Models is preview-only, posting disabled</td>
+</tr>
+<tr>
+<td>Cost amplification (downloads, rendering)</td>
+<td>Static-heavy, client-rendered design keeps the VM's bandwidth/storage near zero for media</td>
+</tr>
+<tr>
+<td>Information disclosure via design docs</td>
+<td>This publication excludes addresses, keys, auth/session internals, sandbox details, versions and internal endpoints — architecture only</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Evolution path</h3>
+<ol>
+<li>Publish this design at the <code>pages.intcp.online</code> from a separate design repository (static hosting; the product app is untouched).</li>
+<li>Auth backend build follows the planned learning sequence (authentication/authorization basics first) — designs stay at intent level until then.</li>
+<li>The tracked Yours/Playground flow returns only in a dedicated secure window.</li>
+<li>Subjects expand (Python, Data Visualisation, OS, CN, DBMS) inside Collections, each with its own landing design.</li>
+</ol>
+<h2>Decisions recorded</h2>
+<ul>
+<li>Repository: <code>intcp-lld-hld</code> — design docs only; product code stays in its own home.</li>
+<li>Publication: <code>pages.intcp.online</code> via Cloudflare Pages — a static site, separate from the running app.</li>
+<li>The SupportThread/inbox design lives in this document.</li>
+<li>The auth backend is shown as planned until its learning sequence finishes.</li>
+</ul>
+</main>
+</body>
+</html>
